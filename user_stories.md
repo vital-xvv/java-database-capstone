@@ -1,6 +1,6 @@
 # User Stories
 
-## Admin
+## Admin User Stories
 
 ### 1. Administrator Login
 
@@ -94,7 +94,7 @@
 **Notes:**
 - The stored procedure should aggregate the `Appointment` records by appointment date.
 
-## Patient
+## Patient User Stories
 
 ### 7. Browse Doctors Without Logging In
 
@@ -206,7 +206,7 @@
 - Canceled appointments must be removed or marked according to the final system status model.
 - The patient cannot update another patient's appointment.
 
-## Doctor
+## Doctor User Stories
 
 ### 14. Doctor Login
 
