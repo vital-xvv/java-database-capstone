@@ -91,8 +91,8 @@ async function handleFilterChange() {
   const selected = document.getElementById("appointmentFilter")?.value;
   const condition = selected === "allAppointments" ? null : selected || null;
   try {
-    const result = await filterAppointments(condition, name, token);
-    renderAppointments((result.appointments || [])
+    const appointments = await filterAppointments(condition, name, token);
+    renderAppointments(appointments
       .filter(appointment => appointment.patientId === patientId));
   } catch (error) {
     console.error("Could not filter appointments:", error);

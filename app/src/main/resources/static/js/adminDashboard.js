@@ -30,8 +30,8 @@ async function filterDoctorsOnChange() {
     const name = document.getElementById("searchBar")?.value.trim() || null;
     const time = document.getElementById("filterTime")?.value || null;
     const specialty = document.getElementById("filterSpecialty")?.value || null;
-    const result = await filterDoctors(name, time, specialty);
-    renderDoctorCards(result.doctors || []);
+    const doctors = await filterDoctors(name, time, specialty);
+    renderDoctorCards(doctors);
   } catch (error) {
     console.error("Failed to filter doctors:", error);
     showMessage(error.message || "Failed to filter doctors.");

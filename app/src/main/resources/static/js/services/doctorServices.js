@@ -11,8 +11,16 @@ async function readResponse(response) {
 }
 
 export async function getDoctors() {
-  const result = await readResponse(await fetch(DOCTOR_API));
-  return result.doctors ?? [];
+  try {
+    const result = await readResponse(await fetch(DOCTOR_API));
+    if (!Array.isArray(result.doctors)) {
+      throw new Error("The doctor response did not contain a doctor list.");
+    }
+    return result.doctors;
+  } catch (error) {
+    console.error("Could not load doctors:", error);
+    throw error;
+  }
 }
 
 export async function deleteDoctor(doctorId, token) {
@@ -60,10 +68,19 @@ export async function updateDoctor(doctorId, doctor, token) {
 }
 
 export async function filterDoctors(name, time, specialty) {
-  const filters = [name, time, specialty].map(value =>
-    encodeURIComponent(value == null || value === "" ? "null" : value)
-  );
-  return readResponse(await fetch(`${DOCTOR_API}/filter/${filters.join("/")}`));
+  try {
+    const filters = [name, time, specialty].map(value =>
+      encodeURIComponent(value == null || value === "" ? "null" : value)
+    );
+    const result = await readResponse(await fetch(`${DOCTOR_API}/filter/${filters.join("/")}`));
+    if (!Array.isArray(result.doctors)) {
+      throw new Error("The doctor response did not contain a doctor list.");
+    }
+    return result.doctors;
+  } catch (error) {
+    console.error("Could not filter doctors:", error);
+    throw error;
+  }
 }
 
 export async function getDoctorAvailability(doctorId, date) {

@@ -12,12 +12,22 @@ export async function getAppointmentRecord() {
 
 //This is for the doctor to get all the patient Appointments
 export async function getAllAppointments(date, patientName, token) {
-  const response = await fetch(`${APPOINTMENT_API}/${date}/${patientName}/${token}`);
-  if (!response.ok) {
-    throw new Error("Failed to fetch appointments");
+  try {
+    const response = await fetch(
+      `${APPOINTMENT_API}/${encodeURIComponent(date)}/${encodeURIComponent(patientName)}/${encodeURIComponent(token)}`
+    );
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Failed to fetch appointments");
+    }
+    if (!Array.isArray(data.appointments)) {
+      throw new Error("The appointment response did not contain an appointment list.");
+    }
+    return data;
+  } catch (error) {
+    console.error("Could not load doctor appointments:", error);
+    throw error;
   }
-
-  return await response.json();
 }
 
 export async function bookAppointment(appointment, token) {

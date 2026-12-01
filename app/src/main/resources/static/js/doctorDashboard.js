@@ -2,28 +2,38 @@ import { getAllAppointments, completeAppointment } from "./services/appointmentR
 import { createPatientRow } from "./components/patientRows.js";
 import { getDoctorProfile, setDoctorAvailability, updateDoctor } from "./services/doctorServices.js";
 
+const tableBody = document.getElementById("patientTableBody");
+const token = localStorage.getItem("token");
+let selectedDate = localDateString(new Date());
+let patientName = null;
+
 document.addEventListener("DOMContentLoaded", initializeDashboard);
 
 async function initializeDashboard() {
-  const token = localStorage.getItem("token");
   if (!token) {
     localStorage.removeItem("userRole");
     window.location.href = "/";
     return;
   }
 
-  const today = localDateString(new Date());
   const datePicker = document.getElementById("datePicker");
   if (datePicker) {
-    datePicker.value = today;
-    datePicker.min = today;
-    datePicker.addEventListener("change", () => loadAppointments());
+    datePicker.value = selectedDate;
+    datePicker.min = selectedDate;
+    datePicker.addEventListener("change", event => {
+      selectedDate = event.target.value;
+      loadAppointments();
+    });
   }
   document.getElementById("todayButton")?.addEventListener("click", () => {
-    if (datePicker) datePicker.value = today;
+    selectedDate = localDateString(new Date());
+    if (datePicker) datePicker.value = selectedDate;
     loadAppointments();
   });
-  document.getElementById("searchBar")?.addEventListener("input", loadAppointments);
+  document.getElementById("searchBar")?.addEventListener("input", event => {
+    patientName = event.target.value.trim() || "null";
+    loadAppointments();
+  });
   window.addEventListener("clinic:complete-appointment", async event => {
     try {
       await completeAppointment(event.detail.appointmentId, token);
@@ -48,15 +58,11 @@ async function initializeDashboard() {
 }
 
 async function loadAppointments() {
-  const token = localStorage.getItem("token");
-  const date = document.getElementById("datePicker")?.value;
-  const patientName = document.getElementById("searchBar")?.value.trim() || "null";
-  const tableBody = document.getElementById("patientTableBody");
-  if (!tableBody || !date || !token) return;
+  if (!tableBody || !selectedDate || !token) return;
 
   tableBody.replaceChildren();
   try {
-    const result = await getAllAppointments(date, patientName, token);
+    const result = await getAllAppointments(selectedDate, patientName, token);
     const appointments = result.appointments || [];
     if (appointments.length === 0) {
       setTableMessage(tableBody, "No appointments found for this date.");

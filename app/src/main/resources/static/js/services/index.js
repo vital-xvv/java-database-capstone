@@ -1,6 +1,9 @@
 import { API_BASE_URL } from "../config/config.js";
 import { openModal } from "../components/modals.js";
 
+const ADMIN_API = `${API_BASE_URL}/admin`;
+const DOCTOR_API = `${API_BASE_URL}/doctor/login`;
+
 window.openModal = openModal;
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -21,7 +24,7 @@ window.adminLoginHandler = async function adminLoginHandler() {
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/admin`, {
+    const response = await fetch(ADMIN_API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password })
@@ -46,7 +49,7 @@ window.doctorLoginHandler = async function doctorLoginHandler() {
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}/doctor/login`, {
+    const response = await fetch(DOCTOR_API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password })
