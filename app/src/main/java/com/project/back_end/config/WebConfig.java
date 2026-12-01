@@ -15,7 +15,7 @@ public class WebConfig implements WebMvcConfigurer {
         // Allow CORS for all endpoints
         registry.addMapping("/**")
                 .allowedOrigins("*")  // Add your frontend URL here
-                .allowedMethods("GET", "POST", "PUT", "DELETE")  // Specify allowed methods
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE")
                 .allowedHeaders("*");  // You can restrict headers if needed
     }
 }

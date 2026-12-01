@@ -1,138 +1,148 @@
-// loggedPatient.js 
-import { getDoctors } from './services/doctorServices.js';
-import { createDoctorCard } from './components/doctorCard.js';
-import { filterDoctors } from './services/doctorServices.js';
-import { bookAppointment } from './services/appointmentRecordService.js';
-
+import { getDoctors, filterDoctors, getDoctorAvailability } from "./services/doctorServices.js";
+import { createDoctorCard } from "./components/doctorCard.js";
+import { bookAppointment } from "./services/appointmentRecordService.js";
 
 document.addEventListener("DOMContentLoaded", () => {
   loadDoctorCards();
+  document.getElementById("searchBar")?.addEventListener("input", filterDoctorsOnChange);
+  document.getElementById("filterTime")?.addEventListener("change", filterDoctorsOnChange);
+  document.getElementById("filterSpecialty")?.addEventListener("change", filterDoctorsOnChange);
 });
 
-function loadDoctorCards() {
-  getDoctors()
-    .then(doctors => {
-      const contentDiv = document.getElementById("content");
-      contentDiv.innerHTML = "";
-
-      doctors.forEach(doctor => {
-        const card = createDoctorCard(doctor);
-        contentDiv.appendChild(card);
-      });
-    })
-    .catch(error => {
-      console.error("Failed to load doctors:", error);
-    });
+async function loadDoctorCards() {
+  try {
+    renderDoctorCards(await getDoctors());
+  } catch (error) {
+    console.error("Failed to load doctors:", error);
+    showMessage(error.message || "Failed to load doctors.");
+  }
 }
 
-export function showBookingOverlay(e, doctor, patient) {
-  const button = e.target;
-  const rect = button.getBoundingClientRect();
-  console.log(patient.name)
-  console.log(patient)
-  const ripple = document.createElement("div");
-  ripple.classList.add("ripple-overlay");
-  ripple.style.left = `${e.clientX}px`;
-  ripple.style.top = `${e.clientY}px`;
-  document.body.appendChild(ripple);
+async function filterDoctorsOnChange() {
+  const name = document.getElementById("searchBar")?.value.trim() || null;
+  const time = document.getElementById("filterTime")?.value || null;
+  const specialty = document.getElementById("filterSpecialty")?.value || null;
+  try {
+    const result = await filterDoctors(name, time, specialty);
+    renderDoctorCards(result.doctors || []);
+  } catch (error) {
+    console.error("Failed to filter doctors:", error);
+    showMessage(error.message || "Could not filter doctors.");
+  }
+}
 
-  setTimeout(() => ripple.classList.add("active"), 50);
+function renderDoctorCards(doctors) {
+  const content = document.getElementById("content");
+  if (!content) return;
+  content.replaceChildren();
+  if (!doctors.length) {
+    showMessage("No doctors found with the selected filters.");
+    return;
+  }
+  doctors.forEach(doctor => content.appendChild(createDoctorCard(doctor)));
+}
 
-  const modalApp = document.createElement("div");
-  modalApp.classList.add("modalApp");
+export function showBookingOverlay(_event, doctor, patient) {
+  document.querySelector(".modalApp")?.remove();
+  const modal = document.createElement("section");
+  modal.className = "modalApp";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
 
-  modalApp.innerHTML = `
-    <h2>Book Appointment</h2>
-    <input class="input-field" type="text" value="${patient.name}" disabled />
-    <input class="input-field" type="text" value="${doctor.name}" disabled />
-    <input class="input-field" type="text" value="${doctor.specialty}" disabled/>
-    <input class="input-field" type="email" value="${doctor.email}" disabled/>
-    <input class="input-field" type="date" id="appointment-date" />
-    <select class="input-field" id="appointment-time">
-      <option value="">Select time</option>
-      ${doctor.availableTimes.map(t => `<option value="${t}">${t}</option>`).join('')}
-    </select>
-    <button class="confirm-booking">Confirm Booking</button>
-  `;
+  const heading = document.createElement("h2");
+  heading.textContent = "Book an appointment";
+  const patientLabel = document.createElement("label");
+  patientLabel.textContent = `Patient: ${patient.name}`;
+  const doctorLabel = document.createElement("p");
+  doctorLabel.textContent = `Doctor: ${doctor.name} (${doctor.specialty})`;
+  const dateLabel = document.createElement("label");
+  dateLabel.htmlFor = "appointment-date";
+  dateLabel.textContent = "Date";
+  const dateInput = document.createElement("input");
+  dateInput.type = "date";
+  dateInput.id = "appointment-date";
+  dateInput.min = localDateString(new Date());
+  const timeLabel = document.createElement("label");
+  timeLabel.htmlFor = "appointment-time";
+  timeLabel.textContent = "Available time";
+  const timeSelect = document.createElement("select");
+  timeSelect.id = "appointment-time";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a date first";
+  timeSelect.appendChild(placeholder);
+  const confirmButton = document.createElement("button");
+  confirmButton.type = "button";
+  confirmButton.textContent = "Confirm booking";
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.textContent = "Close";
 
-  document.body.appendChild(modalApp);
+  modal.append(
+    heading, patientLabel, doctorLabel, dateLabel, dateInput,
+    timeLabel, timeSelect, confirmButton, closeButton
+  );
+  document.body.appendChild(modal);
 
-  setTimeout(() => modalApp.classList.add("active"), 600);
+  closeButton.addEventListener("click", () => modal.remove());
+  dateInput.addEventListener("change", async () => {
+    timeSelect.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = "Select time";
+    timeSelect.appendChild(prompt);
+    if (!dateInput.value) return;
+    try {
+      const times = await getDoctorAvailability(doctor.id, dateInput.value);
+      times.forEach(time => {
+        const option = document.createElement("option");
+        option.value = time;
+        option.textContent = time;
+        timeSelect.appendChild(option);
+      });
+      if (times.length === 0) prompt.textContent = "No available times";
+    } catch (error) {
+      prompt.textContent = "Could not load availability";
+      alert(error.message || "Could not load availability.");
+    }
+  });
 
-  modalApp.querySelector(".confirm-booking").addEventListener("click", async () => {
-    const date = modalApp.querySelector("#appointment-date").value;
-    const time = modalApp.querySelector("#appointment-time").value;
+  confirmButton.addEventListener("click", async () => {
+    if (!dateInput.value || !timeSelect.value) {
+      alert("Choose an available date and time.");
+      return;
+    }
     const token = localStorage.getItem("token");
-    const startTime = time.split('-')[0];
+    const startTime = timeSelect.value.split("-")[0];
     const appointment = {
       doctor: { id: doctor.id },
       patient: { id: patient.id },
-      appointmentTime: `${date}T${startTime}:00`,
+      appointmentTime: `${dateInput.value}T${startTime}:00`,
       status: 0
     };
-
-
-    const { success, message } = await bookAppointment(appointment, token);
-
-    if (success) {
-      alert("Appointment Booked successfully");
-      ripple.remove();
-      modalApp.remove();
-    } else {
-      alert("❌ Failed to book an appointment :: " + message);
+    try {
+      const result = await bookAppointment(appointment, token);
+      if (!result.success) throw new Error(result.message);
+      alert("Appointment booked successfully.");
+      modal.remove();
+    } catch (error) {
+      alert(error.message || "Could not book the appointment.");
     }
   });
 }
 
+window.showBookingOverlay = showBookingOverlay;
 
-
-// Filter Input
-document.getElementById("searchBar").addEventListener("input", filterDoctorsOnChange);
-document.getElementById("filterTime").addEventListener("change", filterDoctorsOnChange);
-document.getElementById("filterSpecialty").addEventListener("change", filterDoctorsOnChange);
-
-
-
-function filterDoctorsOnChange() {
-  const searchBar = document.getElementById("searchBar").value.trim();
-  const filterTime = document.getElementById("filterTime").value;
-  const filterSpecialty = document.getElementById("filterSpecialty").value;
-
-
-  const name = searchBar.length > 0 ? searchBar : null;
-  const time = filterTime.length > 0 ? filterTime : null;
-  const specialty = filterSpecialty.length > 0 ? filterSpecialty : null;
-
-  filterDoctors(name, time, specialty)
-    .then(response => {
-      const doctors = response.doctors;
-      const contentDiv = document.getElementById("content");
-      contentDiv.innerHTML = "";
-
-      if (doctors.length > 0) {
-        console.log(doctors);
-        doctors.forEach(doctor => {
-          const card = createDoctorCard(doctor);
-          contentDiv.appendChild(card);
-        });
-      } else {
-        contentDiv.innerHTML = "<p>No doctors found with the given filters.</p>";
-        console.log("Nothing");
-      }
-    })
-    .catch(error => {
-      console.error("Failed to filter doctors:", error);
-      alert("❌ An error occurred while filtering doctors.");
-    });
+function showMessage(message) {
+  const content = document.getElementById("content");
+  if (!content) return;
+  content.replaceChildren();
+  const paragraph = document.createElement("p");
+  paragraph.textContent = message;
+  content.appendChild(paragraph);
 }
 
-export function renderDoctorCards(doctors) {
-  const contentDiv = document.getElementById("content");
-  contentDiv.innerHTML = "";
-
-  doctors.forEach(doctor => {
-    const card = createDoctorCard(doctor);
-    contentDiv.appendChild(card);
-  });
-
+function localDateString(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
 }

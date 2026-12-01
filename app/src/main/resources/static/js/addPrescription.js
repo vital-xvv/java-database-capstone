@@ -1,80 +1,61 @@
-import { savePrescription, getPrescription } from "./services/prescriptionServices.js";
+import { getPrescription, savePrescription } from "./services/prescriptionServices.js";
 
-document.addEventListener('DOMContentLoaded', async () => {
-  const savePrescriptionBtn = document.getElementById("savePrescription");
-  const patientNameInput = document.getElementById("patientName");
-  const medicinesInput = document.getElementById("medicines");
-  const dosageInput = document.getElementById("dosage");
-  const notesInput = document.getElementById("notes");
-  const heading = document.getElementById("heading")
+document.addEventListener("DOMContentLoaded", initializePrescriptionPage);
 
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const appointmentId = urlParams.get("appointmentId");
-  const mode = urlParams.get("mode");
+async function initializePrescriptionPage() {
+  const params = new URLSearchParams(window.location.search);
+  const appointmentId = params.get("appointmentId");
+  const mode = params.get("mode");
   const token = localStorage.getItem("token");
-  const patientName = urlParams.get("patientName")
+  const form = document.querySelector(".form-container form");
+  const patientName = document.getElementById("patientName");
+  const medication = document.getElementById("medicines");
+  const dosage = document.getElementById("dosage");
+  const notes = document.getElementById("notes");
+  const saveButton = document.getElementById("savePrescription");
+  const heading = document.getElementById("heading");
 
-  if (heading) {
-    if (mode === "view") {
-      heading.innerHTML = `View <span>Prescription</span>`;
-    } else {
-      heading.innerHTML = `Add <span>Prescription</span>`;
-    }
+  if (!token || !appointmentId || !form) {
+    alert("Appointment or doctor session is missing.");
+    window.location.href = "/";
+    return;
   }
+  patientName.value = params.get("patientName") || "";
+  heading.textContent = mode === "view" ? "View prescription" : "Add prescription";
 
-
-  // Pre-fill patient name
-  if (patientNameInput && patientName) {
-    patientNameInput.value = patientName;
-  }
-
-  // Fetch and pre-fill existing prescription if it exists
-  if (appointmentId && token) {
+  if (mode === "view") {
     try {
-      const response = await getPrescription(appointmentId, token);
-      console.log("getPrescription :: ", response);
-
-      // Now, check if the prescription exists in the response and access it from the array
-      if (response.prescription && response.prescription.length > 0) {
-        const existingPrescription = response.prescription[0]; // Access first prescription object
-        patientNameInput.value = existingPrescription.patientName || YOU;
-        medicinesInput.value = existingPrescription.medication || "";
-        dosageInput.value = existingPrescription.dosage || "";
-        notesInput.value = existingPrescription.doctorNotes || "";
-      }
-
+      const prescription = await getPrescription(appointmentId, token);
+      patientName.value = prescription.patientName || "";
+      medication.value = prescription.medication || "";
+      dosage.value = prescription.dosage || "";
+      notes.value = prescription.doctorNotes || "";
+      [patientName, medication, dosage, notes].forEach(field => {
+        field.readOnly = true;
+      });
+      saveButton.hidden = true;
     } catch (error) {
-      console.warn("No existing prescription found or failed to load:", error);
+      alert(error.message || "Could not load the prescription.");
+      window.location.href = `/doctorDashboard/${encodeURIComponent(token)}`;
+      return;
     }
   }
-  if (mode === 'view') {
-    // Make fields read-only
-    patientNameInput.disabled = true;
-    medicinesInput.disabled = true;
-    dosageInput.disabled = true;
-    notesInput.disabled = true;
-    savePrescriptionBtn.style.display = "none";  // Hide the save button
-  }
-  // Save prescription on button click
-  savePrescriptionBtn.addEventListener('click', async (e) => {
-    e.preventDefault();
 
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
     const prescription = {
-      patientName: patientNameInput.value,
-      medication: medicinesInput.value,
-      dosage: dosageInput.value,
-      doctorNotes: notesInput.value,
-      appointmentId
+      patientName: patientName.value.trim(),
+      appointmentId: Number(appointmentId),
+      medication: medication.value.trim(),
+      dosage: dosage.value.trim(),
+      doctorNotes: notes.value.trim() || null
     };
-
-    const { success, message } = await savePrescription(prescription, token);
-
-    if (success) {
-      alert("✅ Prescription saved successfully.");
-      selectRole('doctor');
-    } else {
-      alert("❌ Failed to save prescription. " + message);
+    const result = await savePrescription(prescription, token);
+    if (!result.success) {
+      alert(result.message || "Could not save the prescription.");
+      return;
     }
+    alert(result.message || "Prescription saved.");
+    window.selectRole("doctor");
   });
-});
+}

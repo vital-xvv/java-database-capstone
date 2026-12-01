@@ -1,5 +1,5 @@
 // modals.js
-export function openModal(type) {
+export function openModal(type, doctor = null) {
   let modalContent = '';
   if (type === 'addDoctor') {
     modalContent = `
@@ -37,6 +37,24 @@ export function openModal(type) {
         </div>
         <button class="dashboard-btn" id="saveDoctorBtn">Save</button>
       `;
+  } else if (type === "editDoctor") {
+    modalContent = `
+      <h2>Update Doctor</h2>
+      <input type="text" id="doctorName" placeholder="Doctor Name" class="input-field">
+      <input type="text" id="specialization" placeholder="Specialty" class="input-field">
+      <input type="email" id="doctorEmail" placeholder="Email" class="input-field">
+      <input type="password" id="doctorPassword" placeholder="New password (optional)" class="input-field">
+      <input type="tel" id="doctorPhone" placeholder="123-456-7890" maxlength="12" class="input-field">
+      <div class="availability-container">
+        <label class="availabilityLabel">Available times:</label>
+        <div class="checkbox-group">
+          ${["09:00-10:00", "10:00-11:00", "11:00-12:00", "12:00-13:00"]
+            .map(time => `<label><input type="checkbox" name="availability" value="${time}"> ${time}</label>`)
+            .join("")}
+        </div>
+      </div>
+      <button class="dashboard-btn" id="updateDoctorBtn">Update</button>
+    `;
   } else if (type === 'patientLogin') {
     modalContent = `
         <h2>Patient Login</h2>
@@ -75,27 +93,45 @@ export function openModal(type) {
   document.getElementById('modal-body').innerHTML = modalContent;
   document.getElementById('modal').style.display = 'block';
 
+  if (type === "editDoctor" && doctor) {
+    document.getElementById("doctorName").value = doctor.name || "";
+    document.getElementById("specialization").value = doctor.specialty || "";
+    document.getElementById("doctorEmail").value = doctor.email || "";
+    document.getElementById("doctorPhone").value = doctor.phone || "";
+    document.querySelectorAll('input[name="availability"]').forEach(input => {
+      input.checked = (doctor.availableTimes || []).includes(input.value);
+    });
+  }
+
   document.getElementById('closeModal').onclick = () => {
     document.getElementById('modal').style.display = 'none';
   };
 
   if (type === "patientSignup") {
-    document.getElementById("signupBtn").addEventListener("click", signupPatient);
+    document.getElementById("signupBtn").addEventListener("click", () => window.signupPatient?.());
   }
 
   if (type === "patientLogin") {
-    document.getElementById("loginBtn").addEventListener("click", loginPatient);
+    document.getElementById("loginBtn").addEventListener("click", () => window.loginPatient?.());
   }
 
   if (type === 'addDoctor') {
-    document.getElementById('saveDoctorBtn').addEventListener('click', adminAddDoctor);
+    document.getElementById('saveDoctorBtn').addEventListener('click', () => window.adminAddDoctor?.());
+  }
+
+  if (type === "editDoctor") {
+    document.getElementById("updateDoctorBtn").addEventListener("click", () => {
+      window.adminUpdateDoctor?.(doctor?.id);
+    });
   }
 
   if (type === 'adminLogin') {
-    document.getElementById('adminLoginBtn').addEventListener('click', adminLoginHandler);
+    document.getElementById('adminLoginBtn').addEventListener('click', () => window.adminLoginHandler?.());
   }
 
   if (type === 'doctorLogin') {
-    document.getElementById('doctorLoginBtn').addEventListener('click', doctorLoginHandler);
+    document.getElementById('doctorLoginBtn').addEventListener('click', () => window.doctorLoginHandler?.());
   }
 }
+
+window.openModal = openModal;

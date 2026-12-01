@@ -1,27 +1,54 @@
-
 package com.project.back_end.controllers;
 
+import com.project.back_end.models.Admin;
+import com.project.back_end.services.Service;
+import com.project.back_end.services.TokenService;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("${api.path}admin")
 public class AdminController {
 
-// 1. Set Up the Controller Class:
-//    - Annotate the class with `@RestController` to indicate that it's a REST controller, used to handle web requests and return JSON responses.
-//    - Use `@RequestMapping("${api.path}admin")` to define a base path for all endpoints in this controller.
-//    - This allows the use of an external property (`api.path`) for flexible configuration of endpoint paths.
+  private final Service service;
+  private final TokenService tokenService;
+  private final JdbcTemplate jdbcTemplate;
 
+  public AdminController(Service service, TokenService tokenService, JdbcTemplate jdbcTemplate) {
+    this.service = service;
+    this.tokenService = tokenService;
+    this.jdbcTemplate = jdbcTemplate;
+  }
 
-// 2. Autowire Service Dependency:
-//    - Use constructor injection to autowire the `Service` class.
-//    - The service handles core logic related to admin validation and token checking.
-//    - This promotes cleaner code and separation of concerns between the controller and business logic layer.
+  @PostMapping
+  public ResponseEntity<Map<String, Object>> adminLogin(@Valid @RequestBody Admin admin) {
+    return service.validateAdmin(admin);
+  }
 
+  @PostMapping("/logout/{token}")
+  public ResponseEntity<Map<String, String>> logout(@PathVariable String token) {
+    tokenService.invalidateToken(token);
+    return ResponseEntity.ok(Map.of("message", "Logged out"));
+  }
 
-// 3. Define the `adminLogin` Method:
-//    - Handles HTTP POST requests for admin login functionality.
-//    - Accepts an `Admin` object in the request body, which contains login credentials.
-//    - Delegates authentication logic to the `validateAdmin` method in the service layer.
-//    - Returns a `ResponseEntity` with a `Map` containing login status or messages.
-
-
-
+  @GetMapping("/stats/monthly/{token}")
+  public ResponseEntity<?> getMonthlyStatistics(@PathVariable String token) {
+    if (!service.validateToken(token, "admin")) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("message", "Invalid or expired administrator token"));
+    }
+    List<Map<String, Object>> statistics =
+        jdbcTemplate.queryForList("CALL monthly_appointment_statistics()");
+    return ResponseEntity.ok(Map.of("monthlyAppointments", statistics));
+  }
 }
-

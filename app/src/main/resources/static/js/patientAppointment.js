@@ -1,105 +1,115 @@
-// patientAppointment.js
 import { getPatientAppointments, getPatientData, filterAppointments } from "./services/patientServices.js";
+import { cancelAppointment } from "./services/appointmentRecordService.js";
 
 const tableBody = document.getElementById("patientTableBody");
 const token = localStorage.getItem("token");
-
-let allAppointments = [];
-let filteredAppointments = [];
-let patientId = null;
+let patientId;
 
 document.addEventListener("DOMContentLoaded", initializePage);
 
 async function initializePage() {
   try {
-    if (!token) throw new Error("No token found");
-
+    if (!token) throw new Error("Please log in to view your appointments.");
     const patient = await getPatientData(token);
-    if (!patient) throw new Error("Failed to fetch patient details");
-
     patientId = Number(patient.id);
-
-    const appointmentData = await getPatientAppointments(patientId, token, "patient") || [];
-    allAppointments = appointmentData.filter(app => app.patientId === patientId);
-
-    renderAppointments(allAppointments);
+    const appointments = await getPatientAppointments(patientId, token, "patient");
+    renderAppointments(appointments);
   } catch (error) {
-    console.error("Error loading appointments:", error);
-    alert("❌ Failed to load your appointments.");
+    console.error("Could not load patient appointments:", error);
+    renderMessage(error.message || "Failed to load your appointments.");
   }
 }
 
 function renderAppointments(appointments) {
-  tableBody.innerHTML = "";
-
-  const actionTh = document.querySelector("#patientTable thead tr th:last-child");
-  if (actionTh) {
-    actionTh.style.display = "table-cell"; // Always show "Actions" column
-  }
-
+  if (!tableBody) return;
+  tableBody.replaceChildren();
   if (!appointments.length) {
-    tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">No Appointments Found</td></tr>`;
+    renderMessage("No appointments found.");
     return;
   }
 
   appointments.forEach(appointment => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${appointment.patientName || "You"}</td>
-      <td>${appointment.doctorName}</td>
-      <td>${appointment.appointmentDate}</td>
-      <td>${appointment.appointmentTimeOnly}</td>
-      <td>${appointment.status == 0 ? `<img src="../assets/images/edit/edit.png" alt="Edit" class="prescription-btn" data-id="${appointment.patientId}">` : "-"}</td>
-    `;
+    const row = document.createElement("tr");
+    const values = [
+      appointment.patientName || "You",
+      appointment.doctorName,
+      appointment.appointmentDate,
+      appointment.appointmentTimeOnly
+    ];
+    values.forEach(value => {
+      const cell = document.createElement("td");
+      cell.textContent = value ?? "";
+      row.appendChild(cell);
+    });
 
-    if (appointment.status == 0) {
-      const actionBtn = tr.querySelector(".prescription-btn");
-      actionBtn?.addEventListener("click", () => redirectToUpdatePage(appointment));
+    const actions = document.createElement("td");
+    if (appointment.status === 0) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => redirectToUpdatePage(appointment));
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => cancelPatientAppointment(appointment.id));
+      actions.append(edit, cancel);
+    } else {
+      actions.textContent = appointment.status === 2
+        ? "Canceled"
+        : appointment.status === 3 ? "Prescription issued" : "Completed";
     }
-
-    tableBody.appendChild(tr);
+    row.appendChild(actions);
+    tableBody.appendChild(row);
   });
 }
 
 function redirectToUpdatePage(appointment) {
-  // Prepare the query parameters
-  const queryString = new URLSearchParams({
+  const query = new URLSearchParams({
     appointmentId: appointment.id,
     patientId: appointment.patientId,
     patientName: appointment.patientName || "You",
     doctorName: appointment.doctorName,
     doctorId: appointment.doctorId,
     appointmentDate: appointment.appointmentDate,
-    appointmentTime: appointment.appointmentTimeOnly,
-  }).toString();
-
-  // Redirect to the update page with the query string
-  setTimeout(() => {
-    window.location.href = `/pages/updateAppointment.html?${queryString}`;
-  }, 100);
+    appointmentTime: appointment.appointmentTimeOnly
+  });
+  window.location.href = `/pages/updateAppointment.html?${query.toString()}`;
 }
 
-
-// Search and Filter Listeners
-document.getElementById("searchBar").addEventListener("input", handleFilterChange);
-document.getElementById("appointmentFilter").addEventListener("change", handleFilterChange);
-
-async function handleFilterChange() {
-  const searchBarValue = document.getElementById("searchBar").value.trim();
-  const filterValue = document.getElementById("appointmentFilter").value;
-
-  const name = searchBarValue || null;
-  const condition = filterValue === "allAppointments" ? null : filterValue || null;
-
+async function cancelPatientAppointment(appointmentId) {
+  if (!window.confirm("Cancel this appointment?")) return;
   try {
-    const response = await filterAppointments(condition, name, token);
-    const appointments = response?.appointments || [];
-    filteredAppointments = appointments.filter(app => app.patientId === patientId);
-
-    renderAppointments(filteredAppointments);
+    await cancelAppointment(appointmentId, token);
+    await handleFilterChange();
   } catch (error) {
-    console.error("Failed to filter appointments:", error);
-    alert("❌ An error occurred while filtering appointments.");
+    alert(error.message || "Could not cancel this appointment.");
   }
 }
 
+async function handleFilterChange() {
+  const name = document.getElementById("searchBar")?.value.trim() || null;
+  const selected = document.getElementById("appointmentFilter")?.value;
+  const condition = selected === "allAppointments" ? null : selected || null;
+  try {
+    const result = await filterAppointments(condition, name, token);
+    renderAppointments((result.appointments || [])
+      .filter(appointment => appointment.patientId === patientId));
+  } catch (error) {
+    console.error("Could not filter appointments:", error);
+    renderMessage(error.message || "Could not filter appointments.");
+  }
+}
+
+function renderMessage(message) {
+  if (!tableBody) return;
+  tableBody.replaceChildren();
+  const row = document.createElement("tr");
+  const cell = document.createElement("td");
+  cell.colSpan = 5;
+  cell.textContent = message;
+  row.appendChild(cell);
+  tableBody.appendChild(row);
+}
+
+document.getElementById("searchBar")?.addEventListener("input", handleFilterChange);
+document.getElementById("appointmentFilter")?.addEventListener("change", handleFilterChange);

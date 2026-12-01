@@ -1,54 +1,158 @@
-/*
-  Import getAllAppointments to fetch appointments from the backend
-  Import createPatientRow to generate a table row for each patient appointment
+import { getAllAppointments, completeAppointment } from "./services/appointmentRecordService.js";
+import { createPatientRow } from "./components/patientRows.js";
+import { getDoctorProfile, setDoctorAvailability, updateDoctor } from "./services/doctorServices.js";
 
+document.addEventListener("DOMContentLoaded", initializeDashboard);
 
-  Get the table body where patient rows will be added
-  Initialize selectedDate with today's date in 'YYYY-MM-DD' format
-  Get the saved token from localStorage (used for authenticated API calls)
-  Initialize patientName to null (used for filtering by name)
+async function initializeDashboard() {
+  const token = localStorage.getItem("token");
+  if (!token) {
+    localStorage.removeItem("userRole");
+    window.location.href = "/";
+    return;
+  }
 
+  const today = localDateString(new Date());
+  const datePicker = document.getElementById("datePicker");
+  if (datePicker) {
+    datePicker.value = today;
+    datePicker.min = today;
+    datePicker.addEventListener("change", () => loadAppointments());
+  }
+  document.getElementById("todayButton")?.addEventListener("click", () => {
+    if (datePicker) datePicker.value = today;
+    loadAppointments();
+  });
+  document.getElementById("searchBar")?.addEventListener("input", loadAppointments);
+  window.addEventListener("clinic:complete-appointment", async event => {
+    try {
+      await completeAppointment(event.detail.appointmentId, token);
+      await loadAppointments();
+    } catch (error) {
+      alert(error.message || "Could not complete the appointment.");
+    }
+  });
 
-  Add an 'input' event listener to the search bar
-  On each keystroke:
-    - Trim and check the input value
-    - If not empty, use it as the patientName for filtering
-    - Else, reset patientName to "null" (as expected by backend)
-    - Reload the appointments list with the updated filter
+  try {
+    const doctor = await getDoctorProfile(token);
+    localStorage.setItem("doctorId", String(doctor.id));
+    fillProfile(doctor);
+    document.getElementById("profileForm")?.addEventListener("submit", updateProfile);
+    document.getElementById("availabilityForm")?.addEventListener("submit", updateAvailability);
+  } catch (error) {
+    console.error("Could not load doctor profile:", error);
+    alert(error.message || "Could not load the doctor profile.");
+  }
 
+  await loadAppointments();
+}
 
-  Add a click listener to the "Today" button
-  When clicked:
-    - Set selectedDate to today's date
-    - Update the date picker UI to match
-    - Reload the appointments for today
+async function loadAppointments() {
+  const token = localStorage.getItem("token");
+  const date = document.getElementById("datePicker")?.value;
+  const patientName = document.getElementById("searchBar")?.value.trim() || "null";
+  const tableBody = document.getElementById("patientTableBody");
+  if (!tableBody || !date || !token) return;
 
+  tableBody.replaceChildren();
+  try {
+    const result = await getAllAppointments(date, patientName, token);
+    const appointments = result.appointments || [];
+    if (appointments.length === 0) {
+      setTableMessage(tableBody, "No appointments found for this date.");
+      return;
+    }
+    appointments.forEach(appointment => {
+      const patient = {
+        id: appointment.patientId,
+        name: appointment.patientName,
+        phone: appointment.patientPhone,
+        email: appointment.patientEmail
+      };
+      tableBody.appendChild(
+        createPatientRow(patient, appointment.id, appointment.doctorId, appointment)
+      );
+    });
+  } catch (error) {
+    console.error("Could not load appointments:", error);
+    setTableMessage(tableBody, error.message || "Error loading appointments. Try again later.");
+  }
+}
 
-  Add a change event listener to the date picker
-  When the date changes:
-    - Update selectedDate with the new value
-    - Reload the appointments for that specific date
+function fillProfile(doctor) {
+  const fields = {
+    profileName: doctor.name,
+    profileSpecialty: doctor.specialty,
+    profileEmail: doctor.email
+  };
+  Object.entries(fields).forEach(([id, value]) => {
+    const input = document.getElementById(id);
+    if (input) input.value = value || "";
+  });
+}
 
+async function updateProfile(event) {
+  event.preventDefault();
+  const token = localStorage.getItem("token");
+  const doctorId = localStorage.getItem("doctorId");
+  const updates = {
+    name: document.getElementById("profileName").value.trim(),
+    specialty: document.getElementById("profileSpecialty").value.trim(),
+    email: document.getElementById("profileEmail").value.trim(),
+    phone: document.getElementById("profilePhone").value.trim(),
+    password: document.getElementById("profilePassword").value
+  };
+  if (!updates.phone) delete updates.phone;
+  if (!updates.password) delete updates.password;
 
-  Function: loadAppointments
-  Purpose: Fetch and display appointments based on selected date and optional patient name
+  try {
+    const result = await updateDoctor(doctorId, updates, token);
+    if (!result.success) throw new Error(result.message);
+    alert("Profile updated.");
+  } catch (error) {
+    alert(error.message || "Could not update your profile.");
+  }
+}
 
-  Step 1: Call getAllAppointments with selectedDate, patientName, and token
-  Step 2: Clear the table body content before rendering new rows
+async function updateAvailability(event) {
+  event.preventDefault();
+  const token = localStorage.getItem("token");
+  const doctorId = localStorage.getItem("doctorId");
+  const date = document.getElementById("availabilityDate").value;
+  const start = document.getElementById("availabilityTime").value;
+  const available = document.getElementById("availabilityAction").value === "available";
+  if (!date || !start) {
+    alert("Choose a date and time.");
+    return;
+  }
 
-  Step 3: If no appointments are returned:
-    - Display a message row: "No Appointments found for today."
+  const [hours, minutes] = start.split(":").map(Number);
+  const startMinutes = hours * 60 + minutes;
+  const endMinutes = (startMinutes + 60) % (24 * 60);
+  const end = `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
+  try {
+    await setDoctorAvailability(doctorId, token, {
+      date,
+      timeSlot: `${start}-${end}`,
+      available
+    });
+    await loadAppointments();
+    alert(available ? "Time marked available." : "Time marked unavailable.");
+  } catch (error) {
+    alert(error.message || "Could not update availability.");
+  }
+}
 
-  Step 4: If appointments exist:
-    - Loop through each appointment and construct a 'patient' object with id, name, phone, and email
-    - Call createPatientRow to generate a table row for the appointment
-    - Append each row to the table body
+function setTableMessage(tableBody, message) {
+  const row = document.createElement("tr");
+  const cell = document.createElement("td");
+  cell.colSpan = 5;
+  cell.textContent = message;
+  row.appendChild(cell);
+  tableBody.appendChild(row);
+}
 
-  Step 5: Catch and handle any errors during fetch:
-    - Show a message row: "Error loading appointments. Try again later."
-
-
-  When the page is fully loaded (DOMContentLoaded):
-    - Call renderContent() (assumes it sets up the UI layout)
-    - Call loadAppointments() to display today's appointments by default
-*/
+function localDateString(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}

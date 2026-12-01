@@ -8,6 +8,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 
 @Entity
 @Table(name = "admin")
@@ -18,12 +19,14 @@ public class Admin {
   private Long id;
 
   @NotNull
+  @NotBlank
   @Column(nullable = false, unique = true, length = 100)
   private String username;
 
   @NotNull
+  @NotBlank
   @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-  @Column(nullable = false)
+  @Column(name = "password_hash", nullable = false)
   private String password;
 
   public Admin() {

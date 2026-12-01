@@ -17,8 +17,13 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 @Entity
-@Table(name = "appointments")
+@Table(name = "appointment")
 public class Appointment {
+
+  public static final int STATUS_SCHEDULED = 0;
+  public static final int STATUS_COMPLETED = 1;
+  public static final int STATUS_CANCELED = 2;
+  public static final int STATUS_PRESCRIPTION_ISSUED = 3;
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,41 +1,75 @@
-/*
-Import the overlay function for booking appointments from loggedPatient.js
+import { getPatientData } from "../services/patientServices.js";
 
-  Import the deleteDoctor API function to remove doctors (admin role) from docotrServices.js
+export function createDoctorCard(doctor) {
+  const card = document.createElement("article");
+  card.className = "doctor-card";
 
-  Import function to fetch patient details (used during booking) from patientServices.js
+  const name = document.createElement("h3");
+  name.textContent = doctor.name;
+  const specialty = document.createElement("p");
+  specialty.textContent = doctor.specialty;
+  const email = document.createElement("p");
+  email.textContent = doctor.email;
+  const schedule = document.createElement("p");
+  schedule.textContent = `Available times: ${(doctor.availableTimes || []).join(", ") || "Check dates"}`;
 
-  Function to create and return a DOM element for a single doctor card
-    Create the main container for the doctor card
-    Retrieve the current user role from localStorage
-    Create a div to hold doctor information
-    Create and set the doctor’s name
-    Create and set the doctor's specialization
-    Create and set the doctor's email
-    Create and list available appointment times
-    Append all info elements to the doctor info container
-    Create a container for card action buttons
-    === ADMIN ROLE ACTIONS ===
-      Create a delete button
-      Add click handler for delete button
-     Get the admin token from localStorage
-        Call API to delete the doctor
-        Show result and remove card if successful
-      Add delete button to actions container
-   
-    === PATIENT (NOT LOGGED-IN) ROLE ACTIONS ===
-      Create a book now button
-      Alert patient to log in before booking
-      Add button to actions container
-  
-    === LOGGED-IN PATIENT ROLE ACTIONS === 
-      Create a book now button
-      Handle booking logic for logged-in patient   
-        Redirect if token not available
-        Fetch patient data with token
-        Show booking overlay UI with doctor and patient info
-      Add button to actions container
-   
-  Append doctor info and action buttons to the car
-  Return the complete doctor card element
-*/
+  const details = document.createElement("div");
+  details.className = "doctor-info";
+  details.append(name, specialty, email, schedule);
+  card.appendChild(details);
+
+  const actions = document.createElement("div");
+  actions.className = "doctor-actions";
+  const role = localStorage.getItem("userRole");
+
+  if (role === "admin") {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = "Edit";
+    edit.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("clinic:edit-doctor", { detail: doctor }));
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => window.removeDoctor?.(doctor.id));
+    actions.append(edit, remove);
+  } else if (role === "loggedPatient") {
+    const book = document.createElement("button");
+    book.type = "button";
+    book.textContent = "Book appointment";
+    book.addEventListener("click", async event => {
+      const token = localStorage.getItem("token");
+      if (!token) {
+        alert("Please log in to book an appointment.");
+        window.location.href = "/pages/patientDashboard.html";
+        return;
+      }
+      try {
+        const patient = await getPatientData(token);
+        if (!patient) throw new Error("Could not load your patient profile.");
+        if (typeof window.showBookingOverlay !== "function") {
+          throw new Error("Booking form is unavailable.");
+        }
+        window.showBookingOverlay(event, doctor, patient);
+      } catch (error) {
+        alert(error.message || "Could not start booking.");
+      }
+    });
+    actions.appendChild(book);
+  } else if (role === "patient") {
+    const book = document.createElement("button");
+    book.type = "button";
+    book.textContent = "Log in to book";
+    book.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("clinic:open-patient-modal", {
+        detail: { type: "patientLogin" }
+      }));
+    });
+    actions.appendChild(book);
+  }
+
+  card.appendChild(actions);
+  return card;
+}

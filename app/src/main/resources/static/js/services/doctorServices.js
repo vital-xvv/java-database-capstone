@@ -1,53 +1,93 @@
-/*
-  Import the base API URL from the config file
-  Define a constant DOCTOR_API to hold the full endpoint for doctor-related actions
+import { API_BASE_URL } from "../config/config.js";
 
+const DOCTOR_API = `${API_BASE_URL}/doctor`;
 
-  Function: getDoctors
-  Purpose: Fetch the list of all doctors from the API
+async function readResponse(response) {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || `Request failed with status ${response.status}`);
+  }
+  return data;
+}
 
-   Use fetch() to send a GET request to the DOCTOR_API endpoint
-   Convert the response to JSON
-   Return the 'doctors' array from the response
-   If there's an error (e.g., network issue), log it and return an empty array
+export async function getDoctors() {
+  const result = await readResponse(await fetch(DOCTOR_API));
+  return result.doctors ?? [];
+}
 
+export async function deleteDoctor(doctorId, token) {
+  try {
+    const result = await readResponse(await fetch(
+      `${DOCTOR_API}/${encodeURIComponent(doctorId)}/${encodeURIComponent(token)}`,
+      { method: "DELETE" }
+    ));
+    return { success: true, message: result.message };
+  } catch (error) {
+    console.error("Could not delete doctor:", error);
+    return { success: false, message: error.message };
+  }
+}
 
-  Function: deleteDoctor
-  Purpose: Delete a specific doctor using their ID and an authentication token
+export async function saveDoctor(doctor, token) {
+  try {
+    const result = await readResponse(await fetch(`${DOCTOR_API}/${encodeURIComponent(token)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(doctor)
+    }));
+    return { success: true, message: result.message };
+  } catch (error) {
+    console.error("Could not save doctor:", error);
+    return { success: false, message: error.message };
+  }
+}
 
-   Use fetch() with the DELETE method
-    - The URL includes the doctor ID and token as path parameters
-   Convert the response to JSON
-   Return an object with:
-    - success: true if deletion was successful
-    - message: message from the server
-   If an error occurs, log it and return a default failure response
+export async function updateDoctor(doctorId, doctor, token) {
+  try {
+    const result = await readResponse(await fetch(
+      `${DOCTOR_API}/${encodeURIComponent(doctorId)}/${encodeURIComponent(token)}`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(doctor)
+      }
+    ));
+    return { success: true, message: result.message };
+  } catch (error) {
+    console.error("Could not update doctor:", error);
+    return { success: false, message: error.message };
+  }
+}
 
+export async function filterDoctors(name, time, specialty) {
+  const filters = [name, time, specialty].map(value =>
+    encodeURIComponent(value == null || value === "" ? "null" : value)
+  );
+  return readResponse(await fetch(`${DOCTOR_API}/filter/${filters.join("/")}`));
+}
 
-  Function: saveDoctor
-  Purpose: Save (create) a new doctor using a POST request
+export async function getDoctorAvailability(doctorId, date) {
+  const result = await readResponse(await fetch(
+    `${DOCTOR_API}/availability/${encodeURIComponent(doctorId)}/${encodeURIComponent(date)}`
+  ));
+  return result.availableTimes ?? [];
+}
 
-   Use fetch() with the POST method
-    - URL includes the token in the path
-    - Set headers to specify JSON content type
-    - Convert the doctor object to JSON in the request body
+export async function getDoctorProfile(token) {
+  const result = await readResponse(await fetch(
+    `${DOCTOR_API}/profile/${encodeURIComponent(token)}`
+  ));
+  return result.doctor;
+}
 
-   Parse the JSON response and return:
-    - success: whether the request succeeded
-    - message: from the server
-
-   Catch and log errors
-    - Return a failure response if an error occurs
-
-
-  Function: filterDoctors
-  Purpose: Fetch doctors based on filtering criteria (name, time, and specialty)
-
-   Use fetch() with the GET method
-    - Include the name, time, and specialty as URL path parameters
-   Check if the response is OK
-    - If yes, parse and return the doctor data
-    - If no, log the error and return an object with an empty 'doctors' array
-
-   Catch any other errors, alert the user, and return a default empty result
-*/
+export async function setDoctorAvailability(doctorId, token, update) {
+  const result = await readResponse(await fetch(
+    `${DOCTOR_API}/${encodeURIComponent(doctorId)}/availability/${encodeURIComponent(token)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(update)
+    }
+  ));
+  return result;
+}

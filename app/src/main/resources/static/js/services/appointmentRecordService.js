@@ -1,7 +1,14 @@
 // appointmentRecordService.js
 import { API_BASE_URL } from "../config/config.js";
+import { getPatientAppointments, getPatientData } from "./patientServices.js";
 const APPOINTMENT_API = `${API_BASE_URL}/appointments`;
 
+export async function getAppointmentRecord() {
+  const token = localStorage.getItem("token");
+  if (!token) throw new Error("Please log in to view your appointments.");
+  const patient = await getPatientData(token);
+  return getPatientAppointments(patient.id, token, "patient");
+}
 
 //This is for the doctor to get all the patient Appointments
 export async function getAllAppointments(date, patientName, token) {
@@ -59,4 +66,24 @@ export async function updateAppointment(appointment, token) {
       message: "Network error. Please try again later."
     };
   }
+}
+
+export async function cancelAppointment(appointmentId, token) {
+  const response = await fetch(
+    `${APPOINTMENT_API}/${encodeURIComponent(appointmentId)}/${encodeURIComponent(token)}`,
+    { method: "DELETE" }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Appointment could not be canceled.");
+  return data;
+}
+
+export async function completeAppointment(appointmentId, token) {
+  const response = await fetch(
+    `${APPOINTMENT_API}/${encodeURIComponent(appointmentId)}/complete/${encodeURIComponent(token)}`,
+    { method: "PATCH" }
+  );
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Appointment could not be completed.");
+  return data;
 }

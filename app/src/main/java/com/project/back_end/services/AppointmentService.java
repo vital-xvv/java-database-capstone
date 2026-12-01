@@ -1,45 +1,161 @@
 package com.project.back_end.services;
 
+import com.project.back_end.DTO.AppointmentDTO;
+import com.project.back_end.models.Appointment;
+import com.project.back_end.models.Doctor;
+import com.project.back_end.models.Patient;
+import com.project.back_end.repo.AppointmentRepository;
+import com.project.back_end.repo.DoctorRepository;
+import com.project.back_end.repo.PatientRepository;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
 public class AppointmentService {
-// 1. **Add @Service Annotation**:
-//    - To indicate that this class is a service layer class for handling business logic.
-//    - The `@Service` annotation should be added before the class declaration to mark it as a Spring service component.
-//    - Instruction: Add `@Service` above the class definition.
 
-// 2. **Constructor Injection for Dependencies**:
-//    - The `AppointmentService` class requires several dependencies like `AppointmentRepository`, `Service`, `TokenService`, `PatientRepository`, and `DoctorRepository`.
-//    - These dependencies should be injected through the constructor.
-//    - Instruction: Ensure constructor injection is used for proper dependency management in Spring.
+  private final AppointmentRepository appointmentRepository;
+  private final DoctorRepository doctorRepository;
+  private final PatientRepository patientRepository;
+  private final DoctorService doctorService;
 
-// 3. **Add @Transactional Annotation for Methods that Modify Database**:
-//    - The methods that modify or update the database should be annotated with `@Transactional` to ensure atomicity and consistency of the operations.
-//    - Instruction: Add the `@Transactional` annotation above methods that interact with the database, especially those modifying data.
+  public AppointmentService(
+      AppointmentRepository appointmentRepository,
+      DoctorRepository doctorRepository,
+      PatientRepository patientRepository,
+      DoctorService doctorService) {
+    this.appointmentRepository = appointmentRepository;
+    this.doctorRepository = doctorRepository;
+    this.patientRepository = patientRepository;
+    this.doctorService = doctorService;
+  }
 
-// 4. **Book Appointment Method**:
-//    - Responsible for saving the new appointment to the database.
-//    - If the save operation fails, it returns `0`; otherwise, it returns `1`.
-//    - Instruction: Ensure that the method handles any exceptions and returns an appropriate result code.
+  @Transactional
+  public Appointment bookAppointment(Appointment request, Long patientId) {
+    if (request.getDoctor() == null || request.getDoctor().getId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A doctor is required");
+    }
+    if (request.getAppointmentTime() == null
+        || !request.getAppointmentTime().isAfter(LocalDateTime.now())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appointment time must be in the future");
+    }
 
-// 5. **Update Appointment Method**:
-//    - This method is used to update an existing appointment based on its ID.
-//    - It validates whether the patient ID matches, checks if the appointment is available for updating, and ensures that the doctor is available at the specified time.
-//    - If the update is successful, it saves the appointment; otherwise, it returns an appropriate error message.
-//    - Instruction: Ensure proper validation and error handling is included for appointment updates.
+    Doctor doctor = doctorRepository.findByIdForUpdate(request.getDoctor().getId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
+    Patient patient = patientRepository.findById(patientId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Patient account no longer exists"));
 
-// 6. **Cancel Appointment Method**:
-//    - This method cancels an appointment by deleting it from the database.
-//    - It ensures the patient who owns the appointment is trying to cancel it and handles possible errors.
-//    - Instruction: Make sure that the method checks for the patient ID match before deleting the appointment.
+    if (!doctorService.isAvailableAt(doctor, request.getAppointmentTime())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "The doctor is not available at that time");
+    }
 
-// 7. **Get Appointments Method**:
-//    - This method retrieves a list of appointments for a specific doctor on a particular day, optionally filtered by the patient's name.
-//    - It uses `@Transactional` to ensure that database operations are consistent and handled in a single transaction.
-//    - Instruction: Ensure the correct use of transaction boundaries, especially when querying the database for appointments.
+    Appointment appointment = new Appointment(
+        doctor, patient, request.getAppointmentTime(), Appointment.STATUS_SCHEDULED);
+    return appointmentRepository.save(appointment);
+  }
 
-// 8. **Change Status Method**:
-//    - This method updates the status of an appointment by changing its value in the database.
-//    - It should be annotated with `@Transactional` to ensure the operation is executed in a single transaction.
-//    - Instruction: Add `@Transactional` before this method to ensure atomicity when updating appointment status.
+  @Transactional
+  public Appointment updateAppointment(Appointment request, Long patientId) {
+    if (request.getId() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appointment ID is required");
+    }
+    Appointment appointment = appointmentRepository.findByIdAndPatient_Id(request.getId(), patientId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+    if (appointment.getStatus() != Appointment.STATUS_SCHEDULED
+        || !appointment.getAppointmentTime().isAfter(LocalDateTime.now())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only future scheduled appointments can be changed");
+    }
 
+    Long targetDoctorId = request.getDoctor() == null || request.getDoctor().getId() == null
+        ? appointment.getDoctor().getId()
+        : request.getDoctor().getId();
+    Doctor doctor = doctorRepository.findByIdForUpdate(targetDoctorId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found"));
+    LocalDateTime appointmentTime = request.getAppointmentTime() == null
+        ? appointment.getAppointmentTime()
+        : request.getAppointmentTime();
+    if (!appointmentTime.isAfter(LocalDateTime.now())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appointment time must be in the future");
+    }
+    if (!doctorService.isAvailableAt(doctor, appointmentTime, appointment.getId())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "The doctor is not available at that time");
+    }
 
+    appointment.setDoctor(doctor);
+    appointment.setAppointmentTime(appointmentTime);
+    return appointmentRepository.save(appointment);
+  }
+
+  @Transactional
+  public void cancelAppointment(Long appointmentId, Long patientId) {
+    Appointment appointment = appointmentRepository.findByIdAndPatient_Id(appointmentId, patientId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+    if (appointment.getStatus() != Appointment.STATUS_SCHEDULED) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only scheduled appointments can be canceled");
+    }
+    appointment.setStatus(Appointment.STATUS_CANCELED);
+    appointmentRepository.save(appointment);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AppointmentDTO> getAppointments(Long doctorId, LocalDate date, String patientName) {
+    LocalDateTime start = date.atStartOfDay();
+    LocalDateTime end = date.plusDays(1).atStartOfDay();
+    String normalizedName = normalize(patientName);
+    return appointmentRepository
+        .findByDoctor_IdAndAppointmentTimeGreaterThanEqualAndAppointmentTimeLessThanOrderByAppointmentTimeAsc(
+            doctorId, start, end)
+        .stream()
+        .filter(appointment -> normalizedName == null
+            || appointment.getPatient().getName().toLowerCase(java.util.Locale.ROOT)
+                .contains(normalizedName.toLowerCase(java.util.Locale.ROOT)))
+        .map(AppointmentDTO::new)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<AppointmentDTO> getAppointmentsForPatient(Long patientId) {
+    return appointmentRepository.findByPatient_IdOrderByAppointmentTimeDesc(patientId).stream()
+        .map(AppointmentDTO::new)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public AppointmentDTO getAppointmentForDoctor(Long appointmentId, Long doctorId) {
+    Appointment appointment = appointmentRepository.findByIdAndDoctor_Id(appointmentId, doctorId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+    return new AppointmentDTO(appointment);
+  }
+
+  @Transactional(readOnly = true)
+  public List<AppointmentDTO> getAppointmentsForDoctorAndPatient(Long doctorId, Long patientId) {
+    return appointmentRepository
+        .findByPatient_IdAndDoctor_IdOrderByAppointmentTimeDesc(patientId, doctorId)
+        .stream()
+        .map(AppointmentDTO::new)
+        .toList();
+  }
+
+  @Transactional
+  public void completeAppointment(Long appointmentId, Long doctorId) {
+    Appointment appointment = appointmentRepository.findByIdAndDoctor_Id(appointmentId, doctorId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+    if (appointment.getStatus() != Appointment.STATUS_SCHEDULED
+        || appointment.getEndTime().isAfter(LocalDateTime.now())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only elapsed scheduled appointments can be completed");
+    }
+    appointment.setStatus(Appointment.STATUS_COMPLETED);
+    appointmentRepository.save(appointment);
+  }
+
+  private static String normalize(String value) {
+    if (value == null || value.isBlank() || "null".equalsIgnoreCase(value)) {
+      return null;
+    }
+    return value.trim();
+  }
 }

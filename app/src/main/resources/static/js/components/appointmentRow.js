@@ -1,19 +1,34 @@
-// appointmentRow.js
 export function getAppointments(appointment) {
-  const tr = document.createElement("tr");
-
-  tr.innerHTML = `
-      <td class="patient-id">${appointment.patientName}</td>
-      <td>${appointment.doctorName}</td>
-      <td>${appointment.date}</td>
-      <td>${appointment.time}</td>
-      <td><img src="../assets/images/edit/edit.png" alt="action" class="prescription-btn" data-id="${appointment.id}"></img></td>
-    `;
-
-  // Attach event listeners
-  tr.querySelector(".prescription-btn").addEventListener("click", () => {
-    window.location.href = `addPrescription.html?id=${patient.id}`;
+  const row = document.createElement("tr");
+  [
+    appointment.patientName || "You",
+    appointment.doctorName,
+    appointment.appointmentDate,
+    appointment.appointmentTimeOnly
+  ].forEach(value => {
+    const cell = document.createElement("td");
+    cell.textContent = value ?? "";
+    row.appendChild(cell);
   });
 
-  return tr;
+  const actionCell = document.createElement("td");
+  if (appointment.status === 0) {
+    const link = document.createElement("a");
+    link.textContent = "Edit";
+    const query = new URLSearchParams({
+      appointmentId: appointment.id,
+      patientId: appointment.patientId,
+      patientName: appointment.patientName || "You",
+      doctorName: appointment.doctorName,
+      doctorId: appointment.doctorId,
+      appointmentDate: appointment.appointmentDate,
+      appointmentTime: appointment.appointmentTimeOnly
+    });
+    link.href = `/pages/updateAppointment.html?${query.toString()}`;
+    actionCell.appendChild(link);
+  } else {
+    actionCell.textContent = appointment.status === 2 ? "Canceled" : "Completed";
+  }
+  row.appendChild(actionCell);
+  return row;
 }

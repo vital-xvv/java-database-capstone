@@ -1,83 +1,89 @@
-// updateAppointment.js
-import { updateAppointment } from "../js/services/appointmentRecordService.js";
-import { getDoctors } from "../js/services/doctorServices.js";
+import { updateAppointment } from "./services/appointmentRecordService.js";
+import { getDoctorAvailability } from "./services/doctorServices.js";
+
 document.addEventListener("DOMContentLoaded", initializePage);
 
 async function initializePage() {
-  const token = localStorage.getItem("token"); // Assuming token is stored in localStorage
-  // Get appointmentId and patientId from the URL query parameters
-  const urlParams = new URLSearchParams(window.location.search);
-  const appointmentId = urlParams.get("appointmentId");
-  const patientId = urlParams.get("patientId");
-  const doctorId = urlParams.get("doctorId");
-  const patientName = urlParams.get("patientName");
-  const doctorName = urlParams.get("doctorName");
-  const appointmentDate = urlParams.get("appointmentDate");
-  const appointmentTime = urlParams.get("appointmentTime");
+  const token = localStorage.getItem("token");
+  const params = new URLSearchParams(window.location.search);
+  const appointmentId = params.get("appointmentId");
+  const patientId = params.get("patientId");
+  const doctorId = params.get("doctorId");
+  const dateInput = document.getElementById("appointmentDate");
+  const timeSelect = document.getElementById("appointmentTime");
 
-  console.log(doctorId)
-  if (!token || !patientId) {
-    alert("Missing session data, redirecting to appointments page.");
+  if (!token || !appointmentId || !patientId || !doctorId || !dateInput || !timeSelect) {
+    alert("Missing appointment information. Returning to appointments.");
     window.location.href = "/pages/patientAppointments.html";
     return;
   }
 
-  // get doctor to display only the available time of doctor
-  getDoctors()
-    .then(doctors => {
-      // Find the doctor by the ID from the URL
-      const doctor = doctors.find(d => d.id == doctorId);
-      if (!doctor) {
-        alert("Doctor not found.");
-        return;
+  dateInput.min = localDateString(new Date());
+  document.getElementById("patientName").value = params.get("patientName") || "You";
+  document.getElementById("doctorName").value = params.get("doctorName") || "";
+  dateInput.value = params.get("appointmentDate") || "";
+
+  const loadTimes = async (preferredTime = "") => {
+    timeSelect.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = "Select an available time";
+    timeSelect.appendChild(prompt);
+    if (!dateInput.value) return;
+    try {
+      const availableTimes = await getDoctorAvailability(doctorId, dateInput.value);
+      const originalDate = params.get("appointmentDate");
+      if (dateInput.value === originalDate && preferredTime
+          && !availableTimes.some(slot => slot.startsWith(preferredTime))) {
+        const [hours, minutes] = preferredTime.split(":").map(Number);
+        const endMinutes = (hours * 60 + minutes + 60) % (24 * 60);
+        const end = `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
+        availableTimes.push(`${preferredTime}-${end}`);
       }
-
-      // Fill the form with the appointment data passed in the URL
-      document.getElementById("patientName").value = patientName || "You";
-      document.getElementById("doctorName").value = doctorName;
-      document.getElementById("appointmentDate").value = appointmentDate;
-      document.getElementById("appointmentTime").value = appointmentTime;
-
-      const timeSelect = document.getElementById("appointmentTime");
-      doctor.availableTimes.forEach(time => {
+      availableTimes.forEach(slot => {
         const option = document.createElement("option");
-        option.value = time;
-        option.textContent = time;
+        option.value = slot;
+        option.textContent = slot;
         timeSelect.appendChild(option);
       });
+      const selectedSlot = availableTimes.find(slot => slot.startsWith(preferredTime));
+      if (selectedSlot) timeSelect.value = selectedSlot;
+      if (availableTimes.length === 0) prompt.textContent = "No available times";
+    } catch (error) {
+      alert(error.message || "Could not load doctor availability.");
+    }
+  };
 
-      // Handle form submission for updating the appointment
-      document.getElementById("updateAppointmentForm").addEventListener("submit", async (e) => {
-        e.preventDefault(); // Prevent default form submission
+  await loadTimes(params.get("appointmentTime") || "");
+  dateInput.addEventListener("change", () => loadTimes());
 
-        const date = document.getElementById("appointmentDate").value;
-        const time = document.getElementById("appointmentTime").value;
-        const startTime = time.split('-')[0];
-        if (!date || !time) {
-          alert("Please select both date and time.");
-          return;
-        }
+  document.getElementById("updateAppointmentForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!dateInput.value || !timeSelect.value) {
+      alert("Choose an available date and time.");
+      return;
+    }
+    const startTime = timeSelect.value.split("-")[0];
+    const appointment = {
+      id: appointmentId,
+      doctor: { id: doctorId },
+      patient: { id: patientId },
+      appointmentTime: `${dateInput.value}T${startTime}:00`,
+      status: 0
+    };
 
-        const updatedAppointment = {
-          id: appointmentId,
-          doctor: { id: doctor.id },
-          patient: { id: patientId },
-          appointmentTime: `${date}T${startTime}:00`,
-          status: 0
-        };
+    try {
+      const result = await updateAppointment(appointment, token);
+      if (!result.success) throw new Error(result.message);
+      alert("Appointment updated successfully.");
+      window.location.href = "/pages/patientAppointments.html";
+    } catch (error) {
+      alert(error.message || "Could not update the appointment.");
+    }
+  });
+}
 
-        const updateResponse = await updateAppointment(updatedAppointment, token);
-
-        if (updateResponse.success) {
-          alert("Appointment updated successfully!");
-          window.location.href = "/pages/patientAppointments.html"; // Redirect back to the appointments page
-        } else {
-          alert("❌ Failed to update appointment: " + updateResponse.message);
-        }
-      });
-    })
-    .catch(error => {
-      console.error("Error fetching doctors:", error);
-      alert("❌ Failed to load doctor data.");
-    });
+function localDateString(date) {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
 }

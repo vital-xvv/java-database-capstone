@@ -8,12 +8,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Entity
-@Table(name = "patients")
+@Table(name = "patient")
 public class Patient {
 
   @Id
@@ -21,27 +22,32 @@ public class Patient {
   private Long id;
 
   @NotNull
+  @NotBlank
   @Size(min = 3, max = 100)
   @Column(nullable = false, length = 100)
   private String name;
 
   @NotNull
+  @NotBlank
   @Email
   @Column(nullable = false, unique = true, length = 255)
   private String email;
 
   @NotNull
+  @NotBlank
   @Size(min = 6)
   @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-  @Column(nullable = false)
+  @Column(name = "password_hash", nullable = false)
   private String password;
 
   @NotNull
-  @Pattern(regexp = "^[0-9]{10}$")
-  @Column(nullable = false, length = 10)
+  @NotBlank
+  @Pattern(regexp = "^[0-9-]{12}$")
+  @Column(nullable = false, unique = true, length = 12)
   private String phone;
 
   @NotNull
+  @NotBlank
   @Size(max = 255)
   @Column(nullable = false, length = 255)
   private String address;
