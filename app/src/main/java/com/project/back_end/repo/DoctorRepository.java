@@ -20,6 +20,9 @@ public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
   Optional<Doctor> findByEmailIgnoreCase(String email);
 
+  @Query("SELECT d FROM Doctor d WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :name, '%'))")
+  List<Doctor> findByNameLike(@Param("name") String name);
+
   List<Doctor> findByNameContainingIgnoreCase(String name);
 
   List<Doctor> findByNameContainingIgnoreCaseAndSpecialtyIgnoreCase(String name, String specialty);

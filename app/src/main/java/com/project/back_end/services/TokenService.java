@@ -56,6 +56,24 @@ public class TokenService {
         .compact();
   }
 
+  public String generateToken(String identifier) {
+    Instant now = Instant.now();
+    return Jwts.builder()
+        .subject(identifier)
+        .issuedAt(Date.from(now))
+        .expiration(Date.from(now.plus(TOKEN_LIFETIME)))
+        .signWith(signingKey)
+        .compact();
+  }
+
+  public String extractIdentifier(String token) {
+    return parseClaims(token).map(Claims::getSubject).orElse(null);
+  }
+
+  public SecretKey getSigningKey() {
+    return signingKey;
+  }
+
   public boolean validateToken(String token, String expectedRole) {
     Optional<Claims> claimsOptional = parseClaims(token);
     if (claimsOptional.isEmpty()) {

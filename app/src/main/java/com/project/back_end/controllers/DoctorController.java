@@ -103,6 +103,27 @@ public class DoctorController {
     return ResponseEntity.ok(Map.of("message", "Doctor updated"));
   }
 
+  @PutMapping("/{token}")
+  public ResponseEntity<Map<String, String>> updateDoctor(
+      @RequestBody Doctor updates, @PathVariable String token) {
+    if (!service.validateToken(token, "doctor") && !service.validateToken(token, "admin")) {
+      return unauthorized();
+    }
+    Long doctorId = tokenService.extractUserId(token).orElse(null);
+    if (doctorId == null) {
+      return unauthorized();
+    }
+    int result = doctorService.updateDoctor(doctorId, updates);
+    if (result == -1) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", "Doctor not found"));
+    }
+    if (result == 0) {
+      return ResponseEntity.status(HttpStatus.CONFLICT)
+          .body(Map.of("message", "A doctor with that email already exists"));
+    }
+    return ResponseEntity.ok(Map.of("message", "Doctor updated"));
+  }
+
   @DeleteMapping("/{id}/{token}")
   public ResponseEntity<Map<String, String>> deleteDoctor(
       @PathVariable Long id, @PathVariable String token) {

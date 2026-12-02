@@ -14,12 +14,70 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
 
+  @Query("""
+      SELECT a FROM Appointment a
+      LEFT JOIN FETCH a.doctor d
+      LEFT JOIN FETCH d.availableTimes
+      WHERE d.id = :doctorId
+        AND a.appointmentTime BETWEEN :start AND :end
+      """)
+  List<Appointment> findByDoctorIdAndAppointmentTimeBetween(
+      @Param("doctorId") Long doctorId,
+      @Param("start") LocalDateTime start,
+      @Param("end") LocalDateTime end);
+
+  @Query("""
+      SELECT a FROM Appointment a
+      LEFT JOIN FETCH a.patient p
+      LEFT JOIN FETCH a.doctor d
+      LEFT JOIN FETCH d.availableTimes
+      WHERE d.id = :doctorId
+        AND LOWER(p.name) LIKE LOWER(CONCAT('%', :patientName, '%'))
+        AND a.appointmentTime BETWEEN :start AND :end
+      """)
+  List<Appointment> findByDoctorIdAndPatient_NameContainingIgnoreCaseAndAppointmentTimeBetween(
+      @Param("doctorId") Long doctorId,
+      @Param("patientName") String patientName,
+      @Param("start") LocalDateTime start,
+      @Param("end") LocalDateTime end);
+
+  @Modifying
+  @Transactional
+  @Query("DELETE FROM Appointment a WHERE a.doctor.id = :doctorId")
+  void deleteAllByDoctorId(@Param("doctorId") Long doctorId);
+
+  List<Appointment> findByPatientId(Long patientId);
+
   List<Appointment> findByPatient_IdOrderByAppointmentTimeDesc(Long patientId);
 
   List<Appointment> findByPatient_IdAndDoctor_IdOrderByAppointmentTimeDesc(
       Long patientId, Long doctorId);
 
   List<Appointment> findByPatient_IdAndStatusOrderByAppointmentTimeAsc(Long patientId, int status);
+
+  @Query("""
+      SELECT a FROM Appointment a
+      LEFT JOIN FETCH a.doctor d
+      LEFT JOIN FETCH a.patient p
+      WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :doctorName, '%'))
+        AND p.id = :patientId
+      """)
+  List<Appointment> filterByDoctorNameAndPatientId(
+      @Param("doctorName") String doctorName,
+      @Param("patientId") Long patientId);
+
+  @Query("""
+      SELECT a FROM Appointment a
+      LEFT JOIN FETCH a.doctor d
+      LEFT JOIN FETCH a.patient p
+      WHERE LOWER(d.name) LIKE LOWER(CONCAT('%', :doctorName, '%'))
+        AND p.id = :patientId
+        AND a.status = :status
+      """)
+  List<Appointment> filterByDoctorNameAndPatientIdAndStatus(
+      @Param("doctorName") String doctorName,
+      @Param("patientId") Long patientId,
+      @Param("status") int status);
 
   List<Appointment> findByDoctor_IdAndAppointmentTimeGreaterThanEqualAndAppointmentTimeLessThanOrderByAppointmentTimeAsc(
       Long doctorId, LocalDateTime start, LocalDateTime end);

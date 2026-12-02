@@ -60,7 +60,8 @@ public class Service {
   }
 
   public ResponseEntity<Map<String, Object>> validateDoctorLogin(Login credentials) {
-    Optional<Doctor> doctorOptional = doctorRepository.findByEmailIgnoreCase(credentials.getEmail());
+    String identifier = credentials.getIdentifier();
+    Optional<Doctor> doctorOptional = doctorRepository.findByEmailIgnoreCase(identifier);
     if (doctorOptional.isEmpty()
         || !passwordService.matches(credentials.getPassword(), doctorOptional.get().getPassword())) {
       return error(HttpStatus.UNAUTHORIZED, "Invalid email or password");
@@ -75,7 +76,8 @@ public class Service {
   }
 
   public ResponseEntity<Map<String, Object>> validatePatientLogin(Login credentials) {
-    Optional<Patient> patientOptional = patientRepository.findByEmailIgnoreCase(credentials.getEmail());
+    String identifier = credentials.getIdentifier();
+    Optional<Patient> patientOptional = patientRepository.findByEmailIgnoreCase(identifier);
     if (patientOptional.isEmpty()
         || !passwordService.matches(credentials.getPassword(), patientOptional.get().getPassword())) {
       return error(HttpStatus.UNAUTHORIZED, "Invalid email or password");

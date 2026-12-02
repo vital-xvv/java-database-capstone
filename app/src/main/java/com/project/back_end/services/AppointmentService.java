@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Autowired;
+import java.util.Map;
 
 @Service
 public class AppointmentService {
@@ -22,6 +24,7 @@ public class AppointmentService {
   private final DoctorRepository doctorRepository;
   private final PatientRepository patientRepository;
   private final DoctorService doctorService;
+  private TokenService tokenService;
 
   public AppointmentService(
       AppointmentRepository appointmentRepository,
@@ -32,6 +35,20 @@ public class AppointmentService {
     this.doctorRepository = doctorRepository;
     this.patientRepository = patientRepository;
     this.doctorService = doctorService;
+  }
+
+  @Autowired
+  public AppointmentService(
+      AppointmentRepository appointmentRepository,
+      DoctorRepository doctorRepository,
+      PatientRepository patientRepository,
+      DoctorService doctorService,
+      TokenService tokenService) {
+    this.appointmentRepository = appointmentRepository;
+    this.doctorRepository = doctorRepository;
+    this.patientRepository = patientRepository;
+    this.doctorService = doctorService;
+    this.tokenService = tokenService;
   }
 
   @Transactional
@@ -56,6 +73,20 @@ public class AppointmentService {
     Appointment appointment = new Appointment(
         doctor, patient, request.getAppointmentTime(), Appointment.STATUS_SCHEDULED);
     return appointmentRepository.save(appointment);
+  }
+
+  @Transactional
+  public int bookAppointment(Appointment appointment) {
+    if (appointment == null || appointment.getPatient() == null
+        || appointment.getPatient().getId() == null) {
+      return 0;
+    }
+    try {
+      bookAppointment(appointment, appointment.getPatient().getId());
+      return 1;
+    } catch (RuntimeException ex) {
+      return 0;
+    }
   }
 
   @Transactional
@@ -91,6 +122,23 @@ public class AppointmentService {
   }
 
   @Transactional
+  public org.springframework.http.ResponseEntity<Map<String, String>> updateAppointment(
+      Appointment appointment) {
+    if (appointment == null || appointment.getId() == null
+        || appointment.getPatient() == null || appointment.getPatient().getId() == null) {
+      return org.springframework.http.ResponseEntity.badRequest()
+          .body(Map.of("message", "Invalid appointment"));
+    }
+    try {
+      updateAppointment(appointment, appointment.getPatient().getId());
+      return org.springframework.http.ResponseEntity.ok(Map.of("message", "Appointment updated"));
+    } catch (RuntimeException ex) {
+      return org.springframework.http.ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(Map.of("message", ex.getMessage() == null ? "Could not update appointment" : ex.getMessage()));
+    }
+  }
+
+  @Transactional
   public void cancelAppointment(Long appointmentId, Long patientId) {
     Appointment appointment = appointmentRepository.findByIdAndPatient_Id(appointmentId, patientId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
@@ -99,6 +147,27 @@ public class AppointmentService {
     }
     appointment.setStatus(Appointment.STATUS_CANCELED);
     appointmentRepository.save(appointment);
+  }
+
+  @Transactional
+  public org.springframework.http.ResponseEntity<Map<String, String>> cancelAppointment(
+      long id, String token) {
+    if (tokenService == null) {
+      return org.springframework.http.ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("message", "Invalid token"));
+    }
+    Long patientId = tokenService.extractUserId(token).orElse(null);
+    if (patientId == null) {
+      return org.springframework.http.ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("message", "Invalid token"));
+    }
+    try {
+      cancelAppointment(id, patientId);
+      return org.springframework.http.ResponseEntity.ok(Map.of("message", "Appointment canceled"));
+    } catch (RuntimeException ex) {
+      return org.springframework.http.ResponseEntity.status(HttpStatus.BAD_REQUEST)
+          .body(Map.of("message", ex.getMessage() == null ? "Could not cancel appointment" : ex.getMessage()));
+    }
   }
 
   @Transactional(readOnly = true)
@@ -115,6 +184,16 @@ public class AppointmentService {
                 .contains(normalizedName.toLowerCase(java.util.Locale.ROOT)))
         .map(AppointmentDTO::new)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public Map<String, Object> getAppointment(String patientName, LocalDate date, String token) {
+    if (tokenService == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Token service unavailable");
+    }
+    Long doctorId = tokenService.extractUserId(token)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid token"));
+    return Map.of("appointments", getAppointments(doctorId, date, patientName));
   }
 
   @Transactional(readOnly = true)

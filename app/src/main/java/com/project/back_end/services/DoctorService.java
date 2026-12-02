@@ -7,6 +7,7 @@ import com.project.back_end.repo.AppointmentRepository;
 import com.project.back_end.repo.DoctorAvailabilityOverrideRepository;
 import com.project.back_end.repo.DoctorRepository;
 import com.project.back_end.DTO.AvailabilityUpdate;
+import com.project.back_end.DTO.Login;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class DoctorService {
@@ -30,6 +32,7 @@ public class DoctorService {
   private final DoctorAvailabilityOverrideRepository availabilityOverrideRepository;
   private final PasswordService passwordService;
   private final Validator validator;
+  private TokenService tokenService;
 
   public DoctorService(
       DoctorRepository doctorRepository,
@@ -42,6 +45,22 @@ public class DoctorService {
     this.availabilityOverrideRepository = availabilityOverrideRepository;
     this.passwordService = passwordService;
     this.validator = validator;
+  }
+
+  @Autowired
+  public DoctorService(
+      DoctorRepository doctorRepository,
+      AppointmentRepository appointmentRepository,
+      DoctorAvailabilityOverrideRepository availabilityOverrideRepository,
+      PasswordService passwordService,
+      Validator validator,
+      TokenService tokenService) {
+    this.doctorRepository = doctorRepository;
+    this.appointmentRepository = appointmentRepository;
+    this.availabilityOverrideRepository = availabilityOverrideRepository;
+    this.passwordService = passwordService;
+    this.validator = validator;
+    this.tokenService = tokenService;
   }
 
   @Transactional(readOnly = true)
@@ -57,6 +76,31 @@ public class DoctorService {
   @Transactional(readOnly = true)
   public Optional<Doctor> findByEmail(String email) {
     return doctorRepository.findByEmailIgnoreCase(email);
+  }
+
+  @Transactional(readOnly = true)
+  public org.springframework.http.ResponseEntity<java.util.Map<String, String>> validateDoctor(
+      Login login) {
+    if (login == null || login.getIdentifier() == null || login.getPassword() == null) {
+      return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED)
+          .body(java.util.Map.of("message", "Invalid credentials"));
+    }
+    Optional<Doctor> doctor = doctorRepository.findByEmailIgnoreCase(login.getIdentifier());
+    if (doctor.isEmpty()
+        || !passwordService.matches(login.getPassword(), doctor.get().getPassword())) {
+      return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.UNAUTHORIZED)
+          .body(java.util.Map.of("message", "Invalid credentials"));
+    }
+    if (passwordService.needsUpgrade(doctor.get().getPassword())) {
+      doctor.get().setPassword(passwordService.encode(login.getPassword()));
+      doctorRepository.save(doctor.get());
+    }
+    if (tokenService == null) {
+      return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR)
+          .body(java.util.Map.of("message", "Token service unavailable"));
+    }
+    String token = tokenService.generateToken("doctor", doctor.get().getId(), doctor.get().getEmail());
+    return org.springframework.http.ResponseEntity.ok(java.util.Map.of("token", token));
   }
 
   @Transactional

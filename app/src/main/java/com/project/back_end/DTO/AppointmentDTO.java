@@ -17,6 +17,9 @@ public class AppointmentDTO {
   private final String patientAddress;
   private final LocalDateTime appointmentTime;
   private final int status;
+  private final LocalDate appointmentDate;
+  private final LocalTime appointmentTimeOnly;
+  private final LocalDateTime endTime;
 
   public AppointmentDTO(Appointment appointment) {
     this.id = appointment.getId();
@@ -29,6 +32,35 @@ public class AppointmentDTO {
     this.patientAddress = appointment.getPatient().getAddress();
     this.appointmentTime = appointment.getAppointmentTime();
     this.status = appointment.getStatus();
+    this.appointmentDate = appointmentTime == null ? null : appointmentTime.toLocalDate();
+    this.appointmentTimeOnly = appointmentTime == null ? null : appointmentTime.toLocalTime();
+    this.endTime = appointmentTime == null ? null : appointmentTime.plusHours(1);
+  }
+
+  public AppointmentDTO(
+      Long id,
+      Long doctorId,
+      String doctorName,
+      Long patientId,
+      String patientName,
+      String patientEmail,
+      String patientPhone,
+      String patientAddress,
+      LocalDateTime appointmentTime,
+      int status) {
+    this.id = id;
+    this.doctorId = doctorId;
+    this.doctorName = doctorName;
+    this.patientId = patientId;
+    this.patientName = patientName;
+    this.patientEmail = patientEmail;
+    this.patientPhone = patientPhone;
+    this.patientAddress = patientAddress;
+    this.appointmentTime = appointmentTime;
+    this.status = status;
+    this.appointmentDate = appointmentTime == null ? null : appointmentTime.toLocalDate();
+    this.appointmentTimeOnly = appointmentTime == null ? null : appointmentTime.toLocalTime();
+    this.endTime = appointmentTime == null ? null : appointmentTime.plusHours(1);
   }
 
   public Long getId() {
@@ -72,14 +104,14 @@ public class AppointmentDTO {
   }
 
   public LocalDate getAppointmentDate() {
-    return appointmentTime == null ? null : appointmentTime.toLocalDate();
+    return appointmentDate;
   }
 
   public LocalTime getAppointmentTimeOnly() {
-    return appointmentTime == null ? null : appointmentTime.toLocalTime();
+    return appointmentTimeOnly;
   }
 
   public LocalDateTime getEndTime() {
-    return appointmentTime == null ? null : appointmentTime.plusHours(1);
+    return endTime;
   }
 }

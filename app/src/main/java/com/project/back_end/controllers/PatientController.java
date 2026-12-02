@@ -92,6 +92,17 @@ public class PatientController {
     return ResponseEntity.badRequest().body(Map.of("message", "Unsupported user role"));
   }
 
+  @GetMapping("/{id}/{token}")
+  public ResponseEntity<?> getPatientAppointments(
+      @PathVariable Long id, @PathVariable String token) {
+    if (!service.validateToken(token, "patient")
+        || tokenService.extractUserId(token).filter(id::equals).isEmpty()) {
+      return unauthorized();
+    }
+    return ResponseEntity.ok(
+        Map.of("appointments", patientService.getPatientAppointment(id)));
+  }
+
   @GetMapping("/filter/{condition}/{name}/{token}")
   public ResponseEntity<?> filterPatientAppointment(
       @PathVariable String condition, @PathVariable String name, @PathVariable String token) {
