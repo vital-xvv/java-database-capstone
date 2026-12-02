@@ -16,15 +16,17 @@ public class DashboardController {
 
   @GetMapping("/adminDashboard/{token}")
   public String adminDashboard(@PathVariable String token) {
-    return service.validateToken(token, "admin")
-        ? "admin/adminDashboard"
-        : "redirect:/";
+    if (service.validateToken(token, "admin")) {
+      return "admin/adminDashboard";
+    }
+    return "redirect:/";
   }
 
   @GetMapping("/doctorDashboard/{token}")
   public String doctorDashboard(@PathVariable String token) {
-    return service.validateToken(token, "doctor")
-        ? "doctor/doctorDashboard"
-        : "redirect:/";
+    if (service.validateToken(token, "doctor")) {
+      return "doctor/doctorDashboard";
+    }
+    return "redirect:/";
   }
 }
